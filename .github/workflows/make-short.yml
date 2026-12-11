@@ -1,0 +1,59 @@
+name: Make Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "pani / kabadi / ai  (ai needs ANTHROPIC_API_KEY secret)"
+        default: "pani"
+      topic:
+        description: "Only for ai: e.g. rickshaw driver in Karachi"
+        required: false
+      numbers:
+        description: "Only for ai: your real numbers, e.g. 30 rides x 700 per day, petrol 4000 per day"
+        required: false
+      lang:
+        description: "Voice + captions language"
+        type: choice
+        options: [ur, en]
+        default: ur
+
+permissions:
+  contents: write
+
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-color-emoji
+      - name: three.js
+        run: npm install three@0.160.0 --no-save --no-package-lock
+      - name: Python packages + Chromium
+        run: |
+          pip install playwright edge-tts gTTS
+          python -m playwright install --with-deps chromium
+      - name: Build video
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+          TOPIC: ${{ inputs.topic }}
+          NUMBERS: ${{ inputs.numbers }}
+          VID_LANG: ${{ inputs.lang }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python make_video.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ github.run_number }}
+          path: out/
+      - name: Release (direct mp4 download on phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "short-${{ github.run_number }}" out/video.mp4 out/cover.png out/post.txt \
+            --title "Short #${{ github.run_number }} (${{ inputs.scenario }})" --notes-file out/post.txt
