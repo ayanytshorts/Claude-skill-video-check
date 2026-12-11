@@ -1,0 +1,211 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--u:1px;--ink:#fff7e6;--gold:#ffc233;--red:#ff6a5c;--green:#3ddc97}
+html,body{margin:0;height:100%;overflow:hidden;background:#14122b}
+body{font-family:"Noto Naskh Arabic","Noto Sans","DejaVu Sans",sans-serif;color:var(--ink)}
+#bg{position:fixed;inset:0;background:radial-gradient(120% 70% at 50% 40%,#43308a 0%,#1d1943 55%,#0d0b22 100%)}
+canvas{position:fixed;inset:0;z-index:1}
+.ov{position:fixed;left:0;right:0;z-index:2;text-align:center;padding:0 calc(var(--u)*56);box-sizing:border-box}
+#title{top:calc(var(--u)*70);font-size:calc(var(--u)*62);font-weight:700;line-height:1.4}
+#amount{top:calc(var(--u)*175);white-space:nowrap;direction:ltr;font-size:calc(var(--u)*128);font-weight:800;color:var(--gold);
+  font-variant-numeric:tabular-nums;letter-spacing:calc(var(--u)*-2);text-shadow:0 calc(var(--u)*6) calc(var(--u)*30) rgba(0,0,0,.55)}
+#sub{top:calc(var(--u)*345);direction:ltr;font-size:calc(var(--u)*46);opacity:0;color:var(--green);font-weight:700}
+#chip{top:calc(var(--u)*420);font-size:calc(var(--u)*50);font-weight:700;opacity:0;white-space:nowrap}
+#chip span{display:inline-block;padding:calc(var(--u)*10) calc(var(--u)*34);border-radius:calc(var(--u)*60);background:rgba(0,0,0,.45)}
+#cap{bottom:calc(var(--u)*150);font-size:calc(var(--u)*54);line-height:1.55;font-weight:600}
+#cap.hook{font-size:calc(var(--u)*62);font-weight:800}
+#cap span{display:inline-block;padding:calc(var(--u)*18) calc(var(--u)*40);border-radius:calc(var(--u)*36);background:rgba(13,11,34,.78)}
+#note{bottom:calc(var(--u)*60);font-size:calc(var(--u)*30);opacity:.7}
+</style>
+<script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
+</head>
+<body>
+<div id="bg"></div>
+<div id="title" class="ov"></div>
+<div id="amount" class="ov"></div>
+<div id="sub" class="ov"></div>
+<div id="chip" class="ov"><span></span></div>
+<div id="cap" class="ov"><span></span></div>
+<div id="note" class="ov"></div>
+<script type="module">
+import * as THREE from 'three';
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const easeOut=t=>1-Math.pow(1-t,3), easeIn=t=>t*t, smooth=t=>t*t*(3-2*t);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const rng=s=>()=>(s=(s*16807)%2147483647)/2147483647;
+const NCOIN=60, GOLD=[0xffc233,0xe0a21a], GREEN=[0x3ddc97,0x2bb97c];
+const R={};
+
+function mat(c,extra={}){return new THREE.MeshStandardMaterial({color:c,roughness:.55,metalness:.1,flatShading:true,...extra});}
+function box(w,h,d,c,x,y,z,g){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);g.add(m);return m;}
+function wheel(r,x,y,z,g){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.35,18),mat(0x1a1a1a));m.rotation.x=Math.PI/2;m.position.set(x,y,z);g.add(m);}
+
+function buildProp(kind){
+  const g=new THREE.Group();
+  if(kind==='tanker'){
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(.95,.95,3.2,24),mat(0x4aa3ff,{metalness:.3}));
+    t.rotation.z=Math.PI/2;t.position.set(-.5,1.35,0);g.add(t);
+    box(1.2,1.3,1.5,0xffc233,1.75,1.05,0,g);
+    box(.1,.6,1.2,0xcfe9ff,2.38,1.3,0,g);
+    box(4.6,.25,1.6,0x333333,.1,.45,0,g);
+    [-1.6,.2,1.9].forEach(x=>{wheel(.42,x,.42,.85,g);wheel(.42,x,.42,-.85,g);});
+  }else if(kind==='cart'){
+    box(3.2,.3,1.8,0x8a5a2b,0,.8,0,g);
+    [[-.6,1.3,-.2,0xc8a165],[.3,1.35,.2,0x5b8def],[-.2,1.9,0,0xb0b0b8],[.8,1.2,-.3,0xc8a165],[-1,1.2,.35,0x7a7a82],[.1,2.4,.1,0xc8a165]]
+      .forEach(([x,y,z,c])=>box(.95,.8,.8,c,x,y,z,g));
+    box(.1,.1,2.6,0x333333,-1.7,1.6,0,g);
+    wheel(.55,-.9,.55,1,g);wheel(.55,-.9,.55,-1,g);
+    box(1.4,.12,.12,0x333333,2.2,.95,0,g);
+  }else{
+    box(3,1.6,2,0xd9c6a5,0,.9,0,g);
+    const a=box(3.4,.15,2.4,0xff6a5c,0,2.1,.3,g);a.rotation.x=.25;
+  }
+  return g;
+}
+
+window.init=(d)=>{
+  R.d=d; R.rand=rng(7);
+  document.documentElement.style.setProperty('--u',(innerWidth/1080)+'px');
+  if(d.rtl)document.body.setAttribute('dir','rtl');
+  document.getElementById('title').textContent=d.title;
+  document.getElementById('note').textContent=d.note||'';
+
+  const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+  r.setPixelRatio(1);r.setSize(innerWidth,innerHeight);
+  document.body.appendChild(r.domElement);
+  R.r=r;
+  const s=new THREE.Scene();s.fog=new THREE.Fog(0x1d1943,34,70);R.s=s;
+  R.cam=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,120);
+
+  s.add(new THREE.HemisphereLight(0xfff1d6,0x4b3a9a,1.25));
+  const dl=new THREE.DirectionalLight(0xffffff,2.1);dl.position.set(7,14,9);s.add(dl);
+
+  // island + polar grid
+  const g1=new THREE.Mesh(new THREE.CylinderGeometry(10,10.6,.6,40),mat(0x2e2670));g1.position.y=0;s.add(g1);
+  const g2=new THREE.Mesh(new THREE.CylinderGeometry(10.6,11,.35,40),mat(0x4a3fa0));g2.position.y=-.4;s.add(g2);
+  const pg=new THREE.PolarGridHelper(9.6,10,10,48,0x7b6ce0,0x4b3fa8);pg.position.y=.32;s.add(pg);
+
+  // skyline behind
+  const cols=[0x3b2f8f,0x4c3fb0,0x2a2273,0x5a49c9];
+  for(let i=0;i<24;i++){
+    const a=Math.PI*(1+R.rand()*1), rad=13+R.rand()*8, h=2+R.rand()*9, w=1.5+R.rand()*1.8;
+    box(w,h,w,cols[i%4],Math.cos(a)*rad,h/2-.2,-Math.abs(Math.sin(a))*rad-2,s);
+  }
+
+  // coin tower
+  const cg=new THREE.CylinderGeometry(1.25,1.25,.16,28);
+  R.matA=mat(GOLD[0],{metalness:.35,roughness:.35,emissive:0x5a3c00});
+  R.matB=mat(GOLD[1],{metalness:.35,roughness:.35,emissive:0x4a3000});
+  R.coins=[];
+  for(let i=0;i<NCOIN;i++){const c=new THREE.Mesh(cg,i%2?R.matB:R.matA);c.visible=false;s.add(c);R.coins.push(c);}
+
+  // falling coins (income) and cost cubes
+  R.rain=[];for(let i=0;i<10;i++){const c=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.09,16),R.matA);c.rotation.x=Math.PI/2.4;c.visible=false;s.add(c);R.rain.push(c);}
+  R.cubes=[];
+  R.d.beats.forEach(()=>R.cubes.push([]));
+  R.d.beats.forEach((b,bi)=>{if(b.kind!=='cost')return;
+    for(let k=0;k<6;k++){const m=box(.55,.55,.55,0xff6a5c,0,0,0,s);m.visible=false;R.cubes[bi].push(m);}});
+  R.costIdx={};let ci=0;R.d.beats.forEach((b,bi)=>{if(b.kind==='cost')R.costIdx[bi]=ci++;});
+  R.nCost=ci;
+
+  R.prop=buildProp(d.icon);R.prop.position.set(1.4,.3,6.2);R.prop.rotation.y=-.5;R.prop.scale.setScalar(.7);s.add(R.prop);
+  window.frame(0);
+};
+
+window.frame=(t)=>{
+  const d=R.d,B=d.beats;
+  let run=0,active=null,activeIdx=-1,resultStart=1e9;
+  B.forEach((b,i)=>{
+    const dur=b.end-b.start,p=clamp((t-b.start)/Math.min(1.4,dur));
+    if(b.kind==='income')run+=b.amount*easeOut(p);
+    if(b.kind==='cost')run-=b.amount*easeOut(p);
+    if(b.kind==='result')resultStart=b.start;
+    if(t>=b.start&&t<b.end){active=b;activeIdx=i;}
+  });
+  if(!active&&t>=B[B.length-1].end){active=B[B.length-1];activeIdx=B.length-1;}
+  const resMix=smooth(clamp((t-resultStart)/.8));
+
+  // coins
+  const n=clamp(run/d.totals.income)*NCOIN;
+  const A=new THREE.Color(GOLD[0]).lerp(new THREE.Color(GREEN[0]),resMix);
+  const Bc=new THREE.Color(GOLD[1]).lerp(new THREE.Color(GREEN[1]),resMix);
+  R.matA.color.copy(A);R.matB.color.copy(Bc);
+  R.matA.emissive.set(0x5a3c00).lerp(new THREE.Color(0x0b4a2c),resMix);
+  R.matB.emissive.set(0x4a3000).lerp(new THREE.Color(0x083a22),resMix);
+  R.coins.forEach((c,i)=>{
+    const f=clamp(n-i);c.visible=f>0;
+    c.scale.y=Math.max(f,.01);c.position.set(Math.sin(i*1.7)*.07,.3+i*.15+.06*f,Math.cos(i*2.3)*.07);c.rotation.y=i*.35;
+  });
+  const top=.3+n*.15;
+
+  // rain of coins on income beats (and gently during hook)
+  R.rain.forEach(c=>c.visible=false);
+  if(active&&(active.kind==='income'||active.kind==='hook')){
+    const loop=active.kind==='hook';
+    for(let k=0;k<R.rain.length;k++){
+      let q=loop?(((t*.6+k*.13)%1)):clamp((t-active.start)/Math.min(1.4,active.end-active.start)*1.25-k*.07);
+      if(q<=0||q>=1)continue;
+      const c=R.rain[k];c.visible=true;
+      const tx=Math.sin(k*2.1)*.9*(1-q);
+      c.position.set(tx,lerp(17,Math.max(top,1)+.3,easeIn(q)),Math.cos(k*1.3)*.5*(1-q));c.rotation.z=q*9+k;
+    }
+  }
+  // cost cubes fly out and pile up on the left
+  B.forEach((b,bi)=>{
+    if(b.kind!=='cost')return;
+    const ci=R.costIdx[bi];
+    R.cubes[bi].forEach((m,k)=>{
+      const q=clamp((t-b.start)/1.4-k*.07);
+      if(q<=0){m.visible=false;return;}
+      m.visible=true;
+      const tx=-3.7+(k%2)*.7,tz=-2.2+ci*1.5+(k%3)*.1,ty=.6+Math.floor(k/2)*.58;
+      const e=easeOut(q);
+      m.position.set(lerp(0,tx,e),lerp(Math.max(top+1.5,3),ty,e)+Math.sin(q*Math.PI)*3.2,lerp(0,tz,e));
+      m.rotation.set(q*6+k,q*5,q*3);
+      if(q>=1)m.rotation.set(0,k*.3,0);
+    });
+  });
+
+  // prop idle motion
+  R.prop.position.y=.3+Math.sin(t*3)*.04;
+
+  // camera
+  const a=.32*Math.sin(t*.38);
+  const dist=lerp(35,30,resMix),h=lerp(9,8,resMix);
+  R.cam.position.set(Math.sin(a)*dist,h,Math.cos(a)*dist);
+  R.cam.lookAt(0,lerp(3.4,3.2,resMix),0);
+  R.r.render(R.s,R.cam);
+
+  // overlay
+  const amt=document.getElementById('amount');
+  amt.textContent=(active&&active.kind==='hook')?'Rs ???':'Rs '+fmt(run);
+  amt.style.color=resMix>.5?'var(--green)':'var(--gold)';
+  amt.style.transform=`scale(${1+.08*Math.sin(clamp((t-resultStart)/.6)*Math.PI)*(resMix>0?1:0)})`;
+  const sub=document.getElementById('sub');
+  sub.textContent=d.perday||'';sub.style.opacity=resMix>.9?1:0;
+
+  const chip=document.getElementById('chip'),cs=chip.firstChild;
+  const cap=document.getElementById('cap');
+  if(active){
+    const lt=t-active.start;
+    const fade=clamp(lt/.25);
+    if(active.kind==='income'||active.kind==='cost'||active.kind==='result'){
+      const sign=active.kind==='income'?'+ ':active.kind==='cost'?'− ':'';
+      cs.innerHTML=`${active.label} <bdi dir="ltr">${sign}Rs ${fmt(active.amount)}</bdi>`;
+      cs.style.color=active.kind==='income'?'var(--gold)':active.kind==='cost'?'var(--red)':'var(--green)';
+      chip.style.opacity=fade;
+    }else chip.style.opacity=0;
+    cap.firstChild.textContent=active.text;
+    cap.className='ov'+(active.kind==='hook'?' hook':'');
+    cap.style.opacity=fade;
+  }
+};
+window.ready=true;
+</script>
+</body>
+</html>
